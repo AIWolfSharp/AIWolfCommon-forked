@@ -113,6 +113,13 @@ public class TcpipClient implements GameClient {
 				}
 			}
 		} finally {
+			try {
+				if (socket != null && !socket.isClosed()) {
+					socket.close();
+				}
+			} catch (IOException e) {
+				// TODO: handle exception
+			}
 			executor.shutdown();
 		}
 	}
