@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.aiwolf.common.AIWolfRuntimeException;
 import org.aiwolf.common.data.Player;
@@ -31,8 +32,8 @@ public class TcpipClient {
 	Player player;
 	Role requestRole;
 
-	boolean isRunning;
-	boolean isConnecting;
+	private final AtomicBoolean isRunning = new AtomicBoolean(false);
+	private final AtomicBoolean isConnecting = new AtomicBoolean(false);
 
 	GameInfo lastGameInfo;
 
@@ -48,7 +49,7 @@ public class TcpipClient {
 	public TcpipClient(String host, int port) {
 		this.host = host;
 		this.port = port;
-		isRunning = false;
+		isRunning.set(false);
 		executor = Executors.newSingleThreadExecutor();
 	}
 
@@ -70,7 +71,7 @@ public class TcpipClient {
 			// Create a socket and connect to the server.
 			socket = new Socket();
 			socket.connect(new InetSocketAddress(host, port));
-			isConnecting = true;
+			isConnecting.set(true);
 
 			executor.submit(() -> runSocketLoop());
 
@@ -78,7 +79,7 @@ public class TcpipClient {
 
 		} catch (Exception e) {
 			e.printStackTrace();
-			isConnecting = false;
+			isConnecting.set(false);
 			return false;
 		}
 
@@ -105,10 +106,10 @@ public class TcpipClient {
 				}
 			}
 		} catch (IOException e) {
-			if (isConnecting) {
-				isConnecting = false;
+			if (isConnecting.get()) {
+				isConnecting.set(false);
 				if (isRunning()) {
-					isRunning = false;
+					isRunning.set(false);
 					throw new AIWolfRuntimeException(e);
 				}
 			}
@@ -164,7 +165,7 @@ public class TcpipClient {
 		Object returnObject = null;
 		switch (packet.getRequest()) {
 		case INITIALIZE:
-			isRunning = true;
+			isRunning.set(true);
 			player.initialize(gameInfo, gameSetting);
 			break;
 		case DAILY_INITIALIZE:
@@ -252,7 +253,7 @@ public class TcpipClient {
 
 	protected void finish() {
 		player.finish();
-		isRunning = false;
+		isRunning.set(false);
 	}
 
 	/**
@@ -301,14 +302,14 @@ public class TcpipClient {
 	 * @return isRunning
 	 */
 	public boolean isRunning() {
-		return isRunning;
+		return isRunning.get();
 	}
 
 	/**
 	 * @return isConnecting
 	 */
 	public boolean isConnecting() {
-		return isConnecting;
+		return isConnecting.get();
 	}
 
 	/**
