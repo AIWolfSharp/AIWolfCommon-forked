@@ -16,7 +16,7 @@ import org.aiwolf.common.data.Talk;
 /**
  * Client Using TCP/IP Connection
  * 
- * @author tori
+ * @author tori and otsuki
  *
  */
 public class TcpipClient implements Runnable, GameClient {
@@ -91,7 +91,7 @@ public class TcpipClient implements Runnable, GameClient {
 			while ((line = br.readLine()) != null) {
 				Packet packet = DataConverter.getInstance().toPacket(line);
 
-				Object obj = recieve(packet);
+				Object obj = receive(packet);
 				if (packet.getRequest().hasReturn()) {
 					if (obj == null) {
 						bw.append("\n");
@@ -115,12 +115,12 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/*
-		/* (Non-Javadoc)
-		 *
-		 * @see org.aiwolf.server.sc.LocalConnectServer#recieve(org.aiwolf.server.sc.Packet)
-		 */
+	 * /* (Non-Javadoc)
+	 *
+	 * @see org.aiwolf.server.sc.LocalConnectServer#recieve(org.aiwolf.server.sc.Packet)
+	 */
 	@Override
-	public Object recieve(Packet packet) {
+	public Object receive(Packet packet) {
 
 		GameInfo gameInfo = lastGameInfo;
 		GameSetting gameSetting = packet.getGameSetting();
