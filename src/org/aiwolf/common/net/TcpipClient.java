@@ -21,7 +21,7 @@ import org.aiwolf.common.data.Talk;
  * @author tori and otsuki
  *
  */
-public class TcpipClient implements GameClient {
+public class TcpipClient {
 
 	String host;
 	int port;
@@ -124,14 +124,7 @@ public class TcpipClient implements GameClient {
 		}
 	}
 
-	/*
-	 * /* (Non-Javadoc)
-	 *
-	 * @see org.aiwolf.server.sc.LocalConnectServer#recieve(org.aiwolf.server.sc.Packet)
-	 */
-	@Override
-	public Object receive(Packet packet) {
-
+	private Object receive(Packet packet) {
 		GameInfo gameInfo = lastGameInfo;
 		GameSetting gameSetting = packet.getGameSetting();
 
