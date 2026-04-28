@@ -102,16 +102,6 @@ public class TcpipClient {
 		}
 	}
 
-	public void disconnect() {
-		isConnecting.set(false);
-		isRunning.set(false);
-		safeCloseSocket();
-		if (executor != null) {
-			executor.shutdownNow();
-			executor = null;
-		}
-	}
-
 	public void runSocketLoop() {
 		try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream()), true);
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
