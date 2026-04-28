@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -103,8 +104,8 @@ public class TcpipClient {
 	}
 
 	public void runSocketLoop() {
-		try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream()), true);
-				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
+		try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
 			String line;
 			while ((line = br.readLine()) != null) {
 				Packet packet;
