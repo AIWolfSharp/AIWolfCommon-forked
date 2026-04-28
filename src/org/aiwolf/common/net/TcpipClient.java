@@ -64,7 +64,7 @@ public class TcpipClient implements Runnable, GameClient {
 		this.player = player;
 
 		try {
-			// ソケットを作成してサーバに接続する。
+			// Create a socket and connect to the server.
 			socket = new Socket();
 			socket.connect(new InetSocketAddress(host, port));
 			isConnecting = true;
@@ -115,10 +115,10 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/*
-	 * (非 Javadoc)
-	 * 
-	 * @see org.aiwolf.server.sc.LocalConnectServer#recieve(org.aiwolf.server.sc.Packet)
-	 */
+		/* (Non-Javadoc)
+		 *
+		 * @see org.aiwolf.server.sc.LocalConnectServer#recieve(org.aiwolf.server.sc.Packet)
+		 */
 	@Override
 	public Object recieve(Packet packet) {
 
@@ -256,7 +256,7 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/**
-	 * @param host セットする host
+	 * @param host the host to set
 	 */
 	public void setHost(String host) {
 		this.host = host;
@@ -270,7 +270,7 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/**
-	 * @param port セットする port
+	 * @param port the port to set
 	 */
 	public void setPort(int port) {
 		this.port = port;
@@ -284,7 +284,7 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/**
-	 * @param requestRole セットする requestRole
+	 * @param requestRole the requestRole to set
 	 */
 	public void setRequestRole(Role requestRole) {
 		this.requestRole = requestRole;
@@ -312,7 +312,7 @@ public class TcpipClient implements Runnable, GameClient {
 	}
 
 	/**
-	 * @param name セットする name
+	 * @param name the name to set
 	 */
 	public void setName(String name) {
 		this.playerName = name;
