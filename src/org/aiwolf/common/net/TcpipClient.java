@@ -82,7 +82,26 @@ public class TcpipClient {
 			isConnecting.set(false);
 			return false;
 		}
+		
+	}
 
+	private void safeCloseSocket() {
+		try {
+			if (socket != null && !socket.isClosed()) {
+				socket.close();
+			}
+		} catch (IOException e) {
+			// TODO: process exception
+		} finally {
+			socket = null;
+		}
+	}
+
+	public void disconnect() {
+		isConnecting.set(false);
+		isRunning.set(false);
+		safeCloseSocket();
+		executor.shutdownNow();
 	}
 
 	public void runSocketLoop() {
@@ -114,13 +133,7 @@ public class TcpipClient {
 				}
 			}
 		} finally {
-			try {
-				if (socket != null && !socket.isClosed()) {
-					socket.close();
-				}
-			} catch (IOException e) {
-				// TODO: handle exception
-			}
+			safeCloseSocket();
 			executor.shutdown();
 		}
 	}
