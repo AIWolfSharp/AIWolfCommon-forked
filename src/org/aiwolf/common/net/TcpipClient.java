@@ -26,13 +26,13 @@ import org.aiwolf.common.data.Talk;
  */
 public class TcpipClient {
 
-	String host;
-	int port;
+	private String host;
+	private int port;
 
-	Socket socket;
+	private Socket socket;
 
-	Player player;
-	Role requestRole;
+	private Player player;
+	private Role requestRole;
 
 	private static final Logger logger = Logger.getLogger(TcpipClient.class.getName());
 
@@ -41,7 +41,7 @@ public class TcpipClient {
 
 	private volatile GameInfo lastGameInfo;
 
-	String playerName;
+	private String playerName;
 
 	private final ExecutorService executor;
 
