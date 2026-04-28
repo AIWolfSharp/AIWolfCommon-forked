@@ -10,6 +10,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -81,7 +82,14 @@ public class TcpipClient {
 			if (executor == null || executor.isShutdown() || executor.isTerminated()) {
 				executor = Executors.newSingleThreadExecutor();
 			}
-			executor.submit(this::runSocketLoop);
+			try {
+				executor.submit(this::runSocketLoop);
+			} catch (RejectedExecutionException e) {
+				logger.log(Level.WARNING, "Failed to submit socket loop", e);
+				isConnecting.set(false);
+				safeCloseSocket();
+				return false;
+			}
 			return true;
 		} catch (Exception e) {
 			logger.log(Level.WARNING, "Failed to connect to " + host + ":" + port, e);
