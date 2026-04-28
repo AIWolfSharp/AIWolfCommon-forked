@@ -147,7 +147,7 @@ public class TcpipClient implements GameClient {
 			}
 			for (TalkToSend talk : packet.getTalkHistory()) {
 				if (isAfter(talk, lastTalk)) {
-					gameInfo.talkList.add(talk.toTalk());
+					gameInfo.getTalkList().add(talk.toTalk());
 				}
 			}
 		}
@@ -159,7 +159,7 @@ public class TcpipClient implements GameClient {
 			}
 			for (TalkToSend whisper : packet.getWhisperHistory()) {
 				if (isAfter(whisper, lastWhisper)) {
-					gameInfo.whisperList.add(whisper.toTalk());
+					gameInfo.getWhisperList().add(whisper.toTalk());
 				}
 			}
 		}
