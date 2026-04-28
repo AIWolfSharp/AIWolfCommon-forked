@@ -69,6 +69,9 @@ public class TcpipClient {
 	}
 
 	public boolean connect(Player player) {
+		if (player == null) {
+			throw new IllegalArgumentException("player must not be null");
+		}
 		this.player = player;
 
 		try {
@@ -143,6 +146,10 @@ public class TcpipClient {
 	}
 
 	private Object receive(Packet packet) {
+		if (packet == null) {
+			logger.warning("Received null packet");
+			return null;
+		}
 		GameInfo gameInfo = lastGameInfo;
 		GameSetting gameSetting = packet.getGameSetting();
 
@@ -242,6 +249,7 @@ public class TcpipClient {
 		case FINISH:
 			player.update(gameInfo);
 			finish();
+			break;
 		default:
 			break;
 		}
