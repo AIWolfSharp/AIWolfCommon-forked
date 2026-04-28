@@ -39,7 +39,7 @@ public class TcpipClient {
 	private final AtomicBoolean isRunning = new AtomicBoolean(false);
 	private final AtomicBoolean isConnecting = new AtomicBoolean(false);
 
-	GameInfo lastGameInfo;
+	private volatile GameInfo lastGameInfo;
 
 	String playerName;
 
@@ -186,8 +186,8 @@ public class TcpipClient {
 			player.initialize(gameInfo, gameSetting);
 			break;
 		case DAILY_INITIALIZE:
-				player.update(gameInfo);
-				player.dayStart();
+			player.update(gameInfo);
+			player.dayStart();
 			break;
 		case DAILY_FINISH:
 			player.update(gameInfo);
