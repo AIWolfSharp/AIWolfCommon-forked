@@ -7,6 +7,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.aiwolf.common.AIWolfRuntimeException;
 import org.aiwolf.common.data.Player;
@@ -19,7 +21,7 @@ import org.aiwolf.common.data.Talk;
  * @author tori and otsuki
  *
  */
-public class TcpipClient implements Runnable, GameClient {
+public class TcpipClient implements GameClient {
 
 	String host;
 	int port;
@@ -36,6 +38,8 @@ public class TcpipClient implements Runnable, GameClient {
 
 	String playerName;
 
+	private final ExecutorService executor;
+
 	/**
 	 * 
 	 * @param host
@@ -45,6 +49,7 @@ public class TcpipClient implements Runnable, GameClient {
 		this.host = host;
 		this.port = port;
 		isRunning = false;
+		executor = Executors.newSingleThreadExecutor();
 	}
 
 	/**
@@ -54,10 +59,8 @@ public class TcpipClient implements Runnable, GameClient {
 	 * @param requestRole
 	 */
 	public TcpipClient(String host, int port, Role requestRole) {
-		this.host = host;
-		this.port = port;
+		this(host, port);
 		this.requestRole = requestRole;
-		isRunning = false;
 	}
 
 	public boolean connect(Player player) {
@@ -69,8 +72,7 @@ public class TcpipClient implements Runnable, GameClient {
 			socket.connect(new InetSocketAddress(host, port));
 			isConnecting = true;
 
-			Thread th = new Thread(this);
-			th.start();
+			executor.submit(() -> runSocketLoop());
 
 			return true;
 
@@ -82,8 +84,7 @@ public class TcpipClient implements Runnable, GameClient {
 
 	}
 
-	@Override
-	public void run() {
+	public void runSocketLoop() {
 
 		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
@@ -111,6 +112,8 @@ public class TcpipClient implements Runnable, GameClient {
 					throw new AIWolfRuntimeException(e);
 				}
 			}
+		} finally {
+			executor.shutdown();
 		}
 	}
 
