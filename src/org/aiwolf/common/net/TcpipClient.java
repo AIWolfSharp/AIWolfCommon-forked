@@ -114,7 +114,13 @@ public class TcpipClient {
 					logger.log(Level.WARNING, "Failed to parse packet: " + line, e);
 					continue;
 				}
-				Object obj = receive(packet);
+				Object obj;
+				try {
+					obj = receive(packet);
+				} catch (Throwable t) {
+					logger.log(Level.WARNING, "Error processing packet: " + packet.getRequest(), t);
+					obj = null;
+				}
 				if (packet.getRequest().hasReturn()) {
 					pw.println(obj == null ? "" : (obj instanceof String ? (String) obj : DataConverter.getInstance().convert(obj)));
 				}
