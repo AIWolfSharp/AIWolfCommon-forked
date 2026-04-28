@@ -1,10 +1,10 @@
 package org.aiwolf.common.net;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
@@ -112,8 +112,7 @@ public class TcpipClient {
 	}
 
 	public void runSocketLoop() {
-
-		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+		try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream()), true);
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
 			String line;
 			while ((line = br.readLine()) != null) {
@@ -126,14 +125,7 @@ public class TcpipClient {
 				}
 				Object obj = receive(packet);
 				if (packet.getRequest().hasReturn()) {
-					if (obj == null) {
-						bw.append("\n");
-					} else if (obj instanceof String) {
-						bw.append(obj + "\n");
-					} else {
-						bw.append(DataConverter.getInstance().convert(obj) + "\n");
-					}
-					bw.flush();
+					pw.println(obj == null ? "" : (obj instanceof String ? (String) obj : DataConverter.getInstance().convert(obj)));
 				}
 			}
 		} catch (IOException e) {
