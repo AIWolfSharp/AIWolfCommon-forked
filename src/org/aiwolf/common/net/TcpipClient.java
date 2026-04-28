@@ -43,7 +43,7 @@ public class TcpipClient {
 
 	private String playerName;
 
-	private final ExecutorService executor;
+	private volatile ExecutorService executor;
 
 	/**
 	 * 
@@ -54,7 +54,6 @@ public class TcpipClient {
 		this.host = host;
 		this.port = port;
 		isRunning.set(false);
-		executor = Executors.newSingleThreadExecutor();
 	}
 
 	/**
@@ -78,18 +77,17 @@ public class TcpipClient {
 			socket = new Socket();
 			socket.connect(new InetSocketAddress(host, port));
 			isConnecting.set(true);
-
-			executor.submit(() -> runSocketLoop());
-
+			if (executor == null || executor.isShutdown() || executor.isTerminated()) {
+				executor = Executors.newSingleThreadExecutor();
+			}
+			executor.submit(this::runSocketLoop);
 			return true;
-
 		} catch (Exception e) {
 			logger.log(Level.WARNING, "Failed to connect to " + host + ":" + port, e);
 			isConnecting.set(false);
 			safeCloseSocket();
 			return false;
 		}
-
 	}
 
 	private void safeCloseSocket() {
@@ -108,7 +106,10 @@ public class TcpipClient {
 		isConnecting.set(false);
 		isRunning.set(false);
 		safeCloseSocket();
-		executor.shutdownNow();
+		if (executor != null) {
+			executor.shutdownNow();
+			executor = null;
+		}
 	}
 
 	public void runSocketLoop() {
