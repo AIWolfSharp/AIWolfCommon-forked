@@ -117,8 +117,13 @@ public class TcpipClient {
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
 			String line;
 			while ((line = br.readLine()) != null) {
-				Packet packet = DataConverter.getInstance().toPacket(line);
-
+				Packet packet;
+				try {
+					packet = DataConverter.getInstance().toPacket(line);
+				} catch (Exception e) {
+					logger.log(Level.WARNING, "Failed to parse packet: " + line, e);
+					continue;
+				}
 				Object obj = receive(packet);
 				if (packet.getRequest().hasReturn()) {
 					if (obj == null) {
