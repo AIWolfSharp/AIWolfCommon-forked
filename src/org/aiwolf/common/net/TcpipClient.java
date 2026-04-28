@@ -10,6 +10,8 @@ import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.aiwolf.common.AIWolfRuntimeException;
 import org.aiwolf.common.data.Player;
@@ -31,6 +33,8 @@ public class TcpipClient {
 
 	Player player;
 	Role requestRole;
+
+	private static final Logger logger = Logger.getLogger(TcpipClient.class.getName());
 
 	private final AtomicBoolean isRunning = new AtomicBoolean(false);
 	private final AtomicBoolean isConnecting = new AtomicBoolean(false);
@@ -68,7 +72,6 @@ public class TcpipClient {
 		this.player = player;
 
 		try {
-			// Create a socket and connect to the server.
 			socket = new Socket();
 			socket.connect(new InetSocketAddress(host, port));
 			isConnecting.set(true);
@@ -78,11 +81,12 @@ public class TcpipClient {
 			return true;
 
 		} catch (Exception e) {
-			e.printStackTrace();
+			logger.log(Level.WARNING, "Failed to connect to " + host + ":" + port, e);
 			isConnecting.set(false);
+			safeCloseSocket();
 			return false;
 		}
-		
+
 	}
 
 	private void safeCloseSocket() {
@@ -91,7 +95,7 @@ public class TcpipClient {
 				socket.close();
 			}
 		} catch (IOException e) {
-			// TODO: process exception
+			logger.log(Level.FINE, "Error closing socket", e);
 		} finally {
 			socket = null;
 		}
@@ -182,8 +186,8 @@ public class TcpipClient {
 			player.initialize(gameInfo, gameSetting);
 			break;
 		case DAILY_INITIALIZE:
-			player.update(gameInfo);
-			player.dayStart();
+				player.update(gameInfo);
+				player.dayStart();
 			break;
 		case DAILY_FINISH:
 			player.update(gameInfo);
