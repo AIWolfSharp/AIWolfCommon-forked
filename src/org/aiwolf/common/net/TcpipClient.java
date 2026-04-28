@@ -132,6 +132,10 @@ public class TcpipClient {
 			gameInfo = packet.getGameInfo().toGameInfo();
 			lastGameInfo = gameInfo;
 		}
+		if (gameInfo == null) {
+			gameInfo = new GameInfo();
+			lastGameInfo = gameInfo;
+		}
 
 		if (packet.getTalkHistory() != null) {
 			Talk lastTalk = null;
