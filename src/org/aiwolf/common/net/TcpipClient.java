@@ -85,10 +85,8 @@ public class TcpipClient implements Runnable, GameClient {
 	@Override
 	public void run() {
 
-		try {
-			// サーバと接続されたソケットを利用して処理を行う。
-			BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
-			BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
 			String line;
 			while ((line = br.readLine()) != null) {
 				Packet packet = DataConverter.getInstance().toPacket(line);
@@ -113,7 +111,6 @@ public class TcpipClient implements Runnable, GameClient {
 					throw new AIWolfRuntimeException(e);
 				}
 			}
-		} finally {
 		}
 	}
 
