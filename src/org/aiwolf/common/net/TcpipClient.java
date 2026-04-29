@@ -78,22 +78,26 @@ public class TcpipClient {
 		try {
 			socket = new Socket();
 			socket.connect(new InetSocketAddress(host, port));
-			isConnecting.set(true);
 			if (executor == null || executor.isShutdown() || executor.isTerminated()) {
 				executor = Executors.newSingleThreadExecutor();
 			}
 			try {
-				executor.submit(this::runSocketLoop);
+				executor.submit(() -> {
+					isConnecting.set(true);
+					try {
+						runSocketLoop();
+					} finally {
+						isConnecting.set(false);
+					}
+				});
 			} catch (RejectedExecutionException e) {
 				logger.log(Level.WARNING, "Failed to submit socket loop", e);
-				isConnecting.set(false);
 				safeCloseSocket();
 				return false;
 			}
 			return true;
 		} catch (Exception e) {
 			logger.log(Level.WARNING, "Failed to connect to " + host + ":" + port, e);
-			isConnecting.set(false);
 			safeCloseSocket();
 			return false;
 		}
