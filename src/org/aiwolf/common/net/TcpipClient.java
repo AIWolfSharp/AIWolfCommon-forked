@@ -126,7 +126,7 @@ public class TcpipClient {
 		}
 	}
 
-	public void runSocketLoop() {
+	private void runSocketLoop() {
 		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
 			String line;
@@ -318,7 +318,7 @@ public class TcpipClient {
 		return true;
 	}
 
-	protected void finish() {
+	private void finish() {
 		player.finish();
 		isRunning.set(false);
 	}
