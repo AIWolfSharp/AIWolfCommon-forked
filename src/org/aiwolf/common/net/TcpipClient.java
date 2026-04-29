@@ -97,6 +97,14 @@ public class TcpipClient {
 			} catch (RejectedExecutionException e) {
 				logger.log(Level.WARNING, "Failed to submit socket loop", e);
 				safeCloseSocket();
+				// Ensure executor created here is shutdown to avoid thread leak
+				try {
+					executor.shutdownNow();
+				} catch (Exception ex) {
+					logger.log(Level.FINE, "Error shutting down executor after failed submit", ex);
+				} finally {
+					executor = null;
+				}
 				return false;
 			}
 			return true;
