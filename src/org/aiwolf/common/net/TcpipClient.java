@@ -135,7 +135,28 @@ public class TcpipClient {
 					obj = null;
 				}
 				if (packet.getRequest().hasReturn()) {
-					pw.println(obj == null ? "" : (obj instanceof String ? (String) obj : DataConverter.getInstance().convert(obj)));
+					String out;
+					try {
+						if (obj == null) {
+							out = "";
+						} else if (obj instanceof String) {
+							out = (String) obj;
+						} else {
+							out = DataConverter.getInstance().convert(obj);
+							if (out == null) {
+								out = "";
+							}
+						}
+					} catch (Exception e) {
+						logger.log(Level.WARNING, "Failed to convert response for request " + packet.getRequest(), e);
+						out = "";
+					}
+					try {
+						pw.println(out);
+					} catch (Exception e) {
+						logger.log(Level.WARNING, "Failed to write response to socket", e);
+						break; // Exit loop to close connection
+					}
 				}
 			}
 		} catch (IOException e) {
