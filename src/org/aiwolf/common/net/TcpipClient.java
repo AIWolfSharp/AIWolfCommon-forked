@@ -1,10 +1,10 @@
 package org.aiwolf.common.net;
 
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.io.PrintWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -128,7 +128,7 @@ public class TcpipClient {
 	}
 
 	public void runSocketLoop() {
-		try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+		try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 				BufferedReader br = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
 			String line;
 			while ((line = br.readLine()) != null) {
@@ -164,8 +164,10 @@ public class TcpipClient {
 						out = "";
 					}
 					try {
-						pw.println(out);
-					} catch (Exception e) {
+						bw.write(out);
+						bw.newLine();
+						bw.flush();
+					} catch (IOException e) {
 						logger.log(Level.WARNING, "Failed to write response to socket", e);
 						break; // Exit loop to close connection
 					}
