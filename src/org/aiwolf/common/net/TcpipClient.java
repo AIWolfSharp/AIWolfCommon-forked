@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import org.aiwolf.common.AIWolfRuntimeException;
 import org.aiwolf.common.data.Player;
 import org.aiwolf.common.data.Role;
 import org.aiwolf.common.data.Talk;
@@ -176,14 +175,15 @@ public class TcpipClient {
 		} catch (IOException e) {
 			if (isConnecting.get()) {
 				isConnecting.set(false);
-				if (isRunning()) {
-					isRunning.set(false);
-					throw new AIWolfRuntimeException(e);
-				}
 			}
+			logger.log(Level.INFO, "IO error in socket loop, closing connection", e);
+			isRunning.set(false);
 		} finally {
 			safeCloseSocket();
-			executor.shutdown();
+			if (executor != null && !executor.isShutdown()) {
+				executor.shutdown();
+				executor = null; // clear reference
+			}
 		}
 	}
 
