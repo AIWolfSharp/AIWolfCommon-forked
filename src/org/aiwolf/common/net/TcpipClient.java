@@ -70,6 +70,10 @@ public class TcpipClient {
 	}
 
 	public boolean connect(Player player) {
+		if (socket != null && !socket.isClosed()) {
+			logger.warning("Already connected");
+			return false;
+		}
 		if (player == null) {
 			throw new IllegalArgumentException("player must not be null");
 		}
