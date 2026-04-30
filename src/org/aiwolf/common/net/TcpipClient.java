@@ -8,9 +8,13 @@ import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -45,6 +49,29 @@ public class TcpipClient {
 	private String playerName;
 
 	private volatile ExecutorService executor;
+
+	// Queue to hold results produced by asynchronous TALK tasks.
+	// capacity = 1 so a producing task blocks if previous result hasn't been consumed.
+	private final BlockingQueue<String> talkQueue = new LinkedBlockingQueue<>(1);
+
+	// Executor for running TALK tasks sequentially (ensures player.update/talk are called in request order).
+	private ExecutorService talkExecutor;
+
+	// Keep reference to the currently submitted task (optional, used for cancel)
+	private Future<?> lastTalkTaskFuture;
+
+	// talk timeout in milliseconds
+	private volatile long talkTimeoutMs = 100; // set default as appropriate
+
+	// Indicates whether the last TALK we returned was the player's timely response (true) or we returned SKIP (false).
+	private volatile boolean lastTalkReturnedWithinTimeout = true;
+
+	/**
+	 * Set talk timeout in milliseconds.
+	 */
+	public void setTalkTimeoutMs(long ms) {
+		this.talkTimeoutMs = ms;
+	}
 
 	/**
 	 * 
@@ -180,10 +207,83 @@ public class TcpipClient {
 			isRunning.set(false);
 		} finally {
 			safeCloseSocket();
+			// Ensure talk worker is stopped when socket loop ends.
+			stopTalkWorkerAndCancel(true);
 			if (executor != null && !executor.isShutdown()) {
 				executor.shutdown();
 				executor = null; // clear reference
 			}
+		}
+	}
+
+	/**
+	 * Submit a TALK task that will call player.update(gameInfo) and player.talk(),
+	 * then put the result into talkQueue. Tasks are executed sequentially because
+	 * talkExecutor is single-threaded.
+	 */
+	private synchronized void submitTalkRequest(final GameInfo gi) {
+		if (player == null) {
+			return;
+		}
+		if (talkExecutor == null || talkExecutor.isShutdown() || talkExecutor.isTerminated()) {
+			// single-thread executor to preserve order and ensure only one player.talk() runs at a time
+			talkExecutor = Executors.newSingleThreadExecutor(r -> {
+				Thread t = new Thread(r, "TcpipClient-TalkWorker");
+				t.setDaemon(true);
+				return t;
+			});
+		}
+
+		// Submit the task; store the future so we can attempt cancellation if needed.
+		lastTalkTaskFuture = talkExecutor.submit(() -> {
+			String res = null;
+			try {
+				// Update game info and call talk. This may block.
+				player.update(gi);
+				res = player.talk();
+				if (res == null) {
+					res = Talk.SKIP;
+				}
+			} catch (Throwable t) {
+				// Ensure exceptions don't break the executor loop; convert to SKIP.
+				logger.log(Level.WARNING, "Exception in talk task", t);
+				res = Talk.SKIP;
+			}
+			try {
+				// Block if talkQueue already contains an unconsumed result.
+				talkQueue.put(res);
+			} catch (InterruptedException ie) {
+				// If interrupted while putting, restore interrupt flag and exit the task.
+				Thread.currentThread().interrupt();
+			}
+		});
+	}
+
+	/**
+	 * Stop talk executor. If cancelNow=true, attempt to interrupt running tasks.
+	 */
+	private synchronized void stopTalkWorkerAndCancel(boolean cancelNow) {
+		if (talkExecutor == null) {
+			return;
+		}
+		try {
+			if (cancelNow) {
+				// interrupt running tasks
+				talkExecutor.shutdownNow();
+				// also try to cancel last submitted task if present
+				if (lastTalkTaskFuture != null && !lastTalkTaskFuture.isDone()) {
+					lastTalkTaskFuture.cancel(true);
+				}
+			} else {
+				talkExecutor.shutdown();
+			}
+		} catch (Exception e) {
+			logger.log(Level.FINE, "Error stopping talk executor", e);
+		} finally {
+			talkExecutor = null;
+			lastTalkTaskFuture = null;
+			// clear pending produced talk(s) if you want to discard them on stop
+			talkQueue.clear();
 		}
 	}
 
@@ -239,6 +339,13 @@ public class TcpipClient {
 			player.dayStart();
 			break;
 		case DAILY_FINISH:
+			// If the last TALK we returned was a SKIP (player's response remained unused),
+			// cancel the talk worker thread so player.talk() is interrupted. Player implementation
+			// must handle interruption/cancellation.
+			if (!lastTalkReturnedWithinTimeout) {
+				// Attempt to interrupt currently running task(s) and shut down executor.
+				stopTalkWorkerAndCancel(true);
+			}
 			player.update(gameInfo);
 			break;
 		case NAME:
@@ -263,9 +370,28 @@ public class TcpipClient {
 			returnObject = player.attack();
 			break;
 		case TALK:
-			player.update(gameInfo);
-			returnObject = player.talk();
-			if (returnObject == null) {
+			// NOTE: The TALK processing (player.update + player.talk) is executed asynchronously
+			// by submitTalkRequest. We do NOT call player.update() synchronously here.
+
+			// Submit a TALK task that will run player.update(gameInfo) and player.talk()
+			submitTalkRequest(gameInfo);
+
+			// Wait up to talkTimeoutMs milliseconds for a result produced by tasks.
+			String talkResp = null;
+			try {
+				talkResp = talkQueue.poll(talkTimeoutMs, TimeUnit.MILLISECONDS);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+
+			if (talkResp != null) {
+				// Player produced within T(ms).
+				lastTalkReturnedWithinTimeout = true;
+				returnObject = talkResp;
+			} else {
+				// Timeout: immediately return SKIP, task continues running in background and
+				// will put its result into talkQueue for the next TALK request.
+				lastTalkReturnedWithinTimeout = false;
 				returnObject = Talk.SKIP;
 			}
 			break;
@@ -321,6 +447,7 @@ public class TcpipClient {
 	private void finish() {
 		player.finish();
 		isRunning.set(false);
+		stopTalkWorkerAndCancel(true);
 	}
 
 	/**
