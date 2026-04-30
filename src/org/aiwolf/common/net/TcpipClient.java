@@ -8,16 +8,24 @@ import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.aiwolf.common.data.Player;
 import org.aiwolf.common.data.Role;
 import org.aiwolf.common.data.Talk;
+
+import net.arnx.jsonic.JSON;
 
 /**
  * Client Using TCP/IP Connection
@@ -45,6 +53,16 @@ public class TcpipClient {
 	private String playerName;
 
 	private volatile ExecutorService executor;
+
+	private static final long TALK_BUDGET_MS = 100L;
+
+	// Dedicated worker for TALK update+talk
+	private final ExecutorService talkExecutor = Executors.newSingleThreadExecutor();
+
+	private volatile Future<String> runningTalkFuture;
+
+	// Stores completed TALK result to be returned on next TALK request
+	private final AtomicReference<String> deferredTalk = new AtomicReference<>(null);
 
 	/**
 	 * 
@@ -184,6 +202,8 @@ public class TcpipClient {
 				executor.shutdown();
 				executor = null; // clear reference
 			}
+			interruptRunningTalk();
+			talkExecutor.shutdownNow();
 		}
 	}
 
@@ -239,6 +259,7 @@ public class TcpipClient {
 			player.dayStart();
 			break;
 		case DAILY_FINISH:
+			interruptRunningTalk();
 			player.update(gameInfo);
 			break;
 		case NAME:
@@ -263,11 +284,7 @@ public class TcpipClient {
 			returnObject = player.attack();
 			break;
 		case TALK:
-			player.update(gameInfo);
-			returnObject = player.talk();
-			if (returnObject == null) {
-				returnObject = Talk.SKIP;
-			}
+			returnObject = handleTalkRequest(gameInfo);
 			break;
 		case WHISPER:
 			player.update(gameInfo);
@@ -289,6 +306,7 @@ public class TcpipClient {
 			returnObject = player.vote();
 			break;
 		case FINISH:
+			interruptRunningTalk();
 			player.update(gameInfo);
 			finish();
 			break;
@@ -321,6 +339,90 @@ public class TcpipClient {
 	private void finish() {
 		player.finish();
 		isRunning.set(false);
+	}
+
+	private String normalizeTalk(String talk) {
+		// Null means SKIP in AIWolf protocol
+		return talk == null ? Talk.SKIP : talk;
+	}
+
+	private GameInfo copyGameInfo(GameInfo src) {
+		// Deep copy to avoid concurrent mutation while background TALK is running
+		return JSON.decode(JSON.encode(src), GameInfo.class);
+	}
+
+	private void collectFinishedTalkIfAny() {
+		Future<String> f = runningTalkFuture;
+		if (f == null || !f.isDone()) {
+			return;
+		}
+		try {
+			String result = normalizeTalk(f.get());
+			deferredTalk.compareAndSet(null, result);
+		} catch (CancellationException e) {
+			// Task was cancelled (e.g., on DAILY_FINISH)
+			deferredTalk.compareAndSet(null, Talk.SKIP);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			deferredTalk.compareAndSet(null, Talk.SKIP);
+		} catch (ExecutionException e) {
+			logger.log(Level.WARNING, "TALK task failed", e);
+			deferredTalk.compareAndSet(null, Talk.SKIP);
+		} finally {
+			runningTalkFuture = null;
+		}
+	}
+
+	private String handleTalkRequest(GameInfo gameInfo) {
+		// Step 1: if previous long TALK finished, cache its result
+		collectFinishedTalkIfAny();
+
+		// Step 2: if there is deferred result, return it first
+		String ready = deferredTalk.getAndSet(null);
+		if (ready != null) {
+			return ready;
+		}
+
+		// Step 3: if still running, return SKIP immediately
+		Future<String> current = runningTalkFuture;
+		if (current != null && !current.isDone()) {
+			return Talk.SKIP;
+		}
+
+		// Step 4: start new TALK task
+		final GameInfo snapshot = copyGameInfo(gameInfo);
+		Future<String> started = talkExecutor.submit(() -> {
+			player.update(snapshot);
+			return normalizeTalk(player.talk());
+		});
+		runningTalkFuture = started;
+
+		// Step 5: wait up to 100ms
+		try {
+			String result = started.get(TALK_BUDGET_MS, TimeUnit.MILLISECONDS);
+			runningTalkFuture = null; // consumed in this TALK
+			return result;
+		} catch (TimeoutException e) {
+			// Continue in background; caller returns SKIP now
+			return Talk.SKIP;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return Talk.SKIP;
+		} catch (ExecutionException e) {
+			logger.log(Level.WARNING, "TALK task failed in budget window", e);
+			runningTalkFuture = null;
+			return Talk.SKIP;
+		}
+	}
+
+	private void interruptRunningTalk() {
+		Future<String> f = runningTalkFuture;
+		if (f != null && !f.isDone()) {
+			// Sends interrupt to player's TALK thread
+			f.cancel(true);
+		}
+		runningTalkFuture = null;
+		deferredTalk.set(null);
 	}
 
 	/**
