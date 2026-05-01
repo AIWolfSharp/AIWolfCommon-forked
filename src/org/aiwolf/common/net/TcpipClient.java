@@ -7,8 +7,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.aiwolf.common.AIWolfRuntimeException;
 import org.aiwolf.common.data.Player;
@@ -38,7 +43,38 @@ public class TcpipClient implements GameClient {
 
 	String playerName;
 
-	private final ExecutorService executor;
+	private final ExecutorService socketExecutor;
+	private final ExecutorService talkExecutor;
+
+	private volatile Future<String> runningTalkFuture;
+	private volatile long runningTalkStartNanos;
+
+	private volatile long dailyTalkUsedNanos;
+	private volatile long predictedTalkNanos = TimeUnit.MILLISECONDS.toNanos(50); // initial guess
+	private volatile int budgetDay = -1;
+
+	private volatile int responseLimitMillis = 100; // fallback
+	private volatile long dailyTalkBudgetNanos = TimeUnit.MILLISECONDS.toNanos(1000); // example budget
+
+	/**
+	 * Full constructor with optional role and limits.
+	 *
+	 * @param host                  server host
+	 * @param port                  server port
+	 * @param requestRole           requested role (nullable)
+	 * @param responseLimitMillis   response wait limit in milliseconds (>0)
+	 * @param dailyTalkBudgetMillis daily talk budget in milliseconds (>=0)
+	 */
+	public TcpipClient(String host, int port, Role requestRole, int responseLimitMillis, long dailyTalkBudgetMillis) {
+		this.host = host;
+		this.port = port;
+		this.requestRole = requestRole;
+		this.responseLimitMillis = responseLimitMillis > 0 ? responseLimitMillis : this.responseLimitMillis;
+		this.dailyTalkBudgetNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, dailyTalkBudgetMillis));
+		isRunning = false;
+		socketExecutor = Executors.newSingleThreadExecutor();
+		talkExecutor = Executors.newSingleThreadExecutor();
+	}
 
 	/**
 	 * 
@@ -46,10 +82,7 @@ public class TcpipClient implements GameClient {
 	 * @param port
 	 */
 	public TcpipClient(String host, int port) {
-		this.host = host;
-		this.port = port;
-		isRunning = false;
-		executor = Executors.newSingleThreadExecutor();
+		this(host, port, null, 100, 1000);
 	}
 
 	/**
@@ -59,8 +92,7 @@ public class TcpipClient implements GameClient {
 	 * @param requestRole
 	 */
 	public TcpipClient(String host, int port, Role requestRole) {
-		this(host, port);
-		this.requestRole = requestRole;
+		this(host, port, requestRole, 100, 1000);
 	}
 
 	public boolean connect(Player player) {
@@ -72,7 +104,7 @@ public class TcpipClient implements GameClient {
 			socket.connect(new InetSocketAddress(host, port));
 			isConnecting = true;
 
-			executor.submit(() -> runSocketLoop());
+			socketExecutor.submit(() -> runSocketLoop());
 
 			return true;
 
@@ -113,7 +145,9 @@ public class TcpipClient implements GameClient {
 				}
 			}
 		} finally {
-			executor.shutdown();
+			cancelRunningTalkTask();
+			talkExecutor.shutdownNow();
+			socketExecutor.shutdown();
 		}
 	}
 
@@ -166,8 +200,10 @@ public class TcpipClient implements GameClient {
 		case DAILY_INITIALIZE:
 			player.update(gameInfo);
 			player.dayStart();
+			resetDailyTalkBudgetIfNeeded(gameInfo);
 			break;
 		case DAILY_FINISH:
+			cancelRunningTalkTask();
 			player.update(gameInfo);
 			break;
 		case NAME:
@@ -192,9 +228,39 @@ public class TcpipClient implements GameClient {
 			returnObject = player.attack();
 			break;
 		case TALK:
-			player.update(gameInfo);
-			returnObject = player.talk();
-			if (returnObject == null) {
+			resetDailyTalkBudgetIfNeeded(gameInfo);
+
+			if (isDailyBudgetExceededPrediction()) {
+				cancelRunningTalkTask();
+				returnObject = Talk.SKIP;
+				break;
+			}
+
+			if (runningTalkFuture == null) {
+				final GameInfo gi = gameInfo;
+				runningTalkStartNanos = System.nanoTime();
+				runningTalkFuture = talkExecutor.submit(() -> {
+					// heavy work runs outside socket thread
+					player.update(gi);
+					String t = player.talk();
+					return t == null ? Talk.SKIP : t;
+				});
+			}
+
+			try {
+				String result = runningTalkFuture.get(responseLimitMillis, TimeUnit.MILLISECONDS);
+				long elapsed = Math.max(0L, System.nanoTime() - runningTalkStartNanos);
+				onTalkTaskFinished(elapsed);
+				returnObject = result;
+			} catch (TimeoutException e) {
+				// keep running and return quickly
+				returnObject = Talk.SKIP;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				returnObject = Talk.SKIP;
+			} catch (ExecutionException | CancellationException e) {
+				runningTalkFuture = null;
+				runningTalkStartNanos = 0L;
 				returnObject = Talk.SKIP;
 			}
 			break;
@@ -218,8 +284,10 @@ public class TcpipClient implements GameClient {
 			returnObject = player.vote();
 			break;
 		case FINISH:
+			cancelRunningTalkTask();
 			player.update(gameInfo);
 			finish();
+			break;
 		default:
 			break;
 		}
@@ -319,6 +387,43 @@ public class TcpipClient implements GameClient {
 	 */
 	public void setName(String name) {
 		this.playerName = name;
+	}
+
+	private void resetDailyTalkBudgetIfNeeded(GameInfo gameInfo) {
+		if (gameInfo != null && gameInfo.getDay() != budgetDay) {
+			budgetDay = gameInfo.getDay();
+			dailyTalkUsedNanos = 0L;
+			runningTalkFuture = null;
+			runningTalkStartNanos = 0L;
+		}
+	}
+
+	private boolean isDailyBudgetExceededPrediction() {
+		long currentPrediction = predictedTalkNanos;
+		if (runningTalkFuture != null) {
+			long elapsed = System.nanoTime() - runningTalkStartNanos;
+			currentPrediction = Math.max(predictedTalkNanos, elapsed);
+		}
+		return dailyTalkUsedNanos + currentPrediction > dailyTalkBudgetNanos;
+	}
+
+	private void cancelRunningTalkTask() {
+		Future<String> f = runningTalkFuture;
+		if (f != null) {
+			f.cancel(true); // interrupt worker thread
+			long elapsed = Math.max(0L, System.nanoTime() - runningTalkStartNanos);
+			dailyTalkUsedNanos += elapsed; // account consumed time
+			runningTalkFuture = null;
+			runningTalkStartNanos = 0L;
+		}
+	}
+
+	private void onTalkTaskFinished(long elapsedNanos) {
+		dailyTalkUsedNanos += elapsedNanos;
+		// simple EWMA for next prediction
+		predictedTalkNanos = (predictedTalkNanos * 7L + elapsedNanos) / 8L;
+		runningTalkFuture = null;
+		runningTalkStartNanos = 0L;
 	}
 
 }
