@@ -28,7 +28,8 @@ public class Talk {
 	 *
 	 * </div>
 	 */
-	final static public String OVER = "Over";
+	public static final String OVER = "Over";
+
 	/**
 	 * <div lang="ja">
 	 *
@@ -42,13 +43,13 @@ public class Talk {
 	 *
 	 * </div>
 	 */
-	final static public String SKIP = "Skip";
+	public static final String SKIP = "Skip";
 
-	int idx;
-	int day;
-	int turn;
-	Agent agent;
-	String text;
+	private final int idx;
+	private final int day;
+	private final int turn;
+	private final Agent agent;
+	private final String text;
 
 	/**
 	 * <div lang="ja">会話を構築します。</div>
@@ -184,7 +185,7 @@ public class Talk {
 	 *         <div lang="en">True if utterance is "SKIP".</div>
 	 */
 	public boolean isSkip() {
-		return text.equals(SKIP);
+		return SKIP.equals(text);
 	}
 
 	/**
@@ -215,7 +216,7 @@ public class Talk {
 	 *         </div>
 	 */
 	public boolean isOver() {
-		return text.equals(OVER);
+		return OVER.equals(text);
 	}
 
 	@Override
