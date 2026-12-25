@@ -45,6 +45,23 @@ public class Talk {
 	 */
 	public static final String SKIP = "Skip";
 
+	/**
+	 * <div lang="ja">
+	 *
+	 * エージェントの発話としては使用せず，クライアントとサーバー間でのみ使用する文字列です．
+	 * 制限時間内にエージェントから応答がなかったことを表します．
+	 *
+	 * </div>
+	 *
+	 * <div lang="en">
+	 *
+	 * A string used only for communication between the client and server, not as an agent utterance.
+	 * It indicates that the agent did not respond within the time limit.
+	 *
+	 * </div>
+	 */
+	public static final String TIMEOUT = "Timeout";
+
 	private final int idx;
 	private final int day;
 	private final int turn;
@@ -57,25 +74,25 @@ public class Talk {
 	 * <div lang="en">Create new talk.</div>
 	 *
 	 * @param idx
-	 *            <div lang="ja">発言のインデックス番号</div>
+	 *              <div lang="ja">発言のインデックス番号</div>
 	 *
-	 *            <div lang="en">Index number of sentence</div>
+	 *              <div lang="en">Index number of sentence</div>
 	 * @param day
-	 *            <div lang="ja">話した日</div>
+	 *              <div lang="ja">話した日</div>
 	 *
-	 *            <div lang="en">Tald day</div>
+	 *              <div lang="en">Tald day</div>
 	 * @param turn
-	 *            <div lang="ja">発言のターン</div>
+	 *              <div lang="ja">発言のターン</div>
 	 *
-	 *            <div lang="en">Turn of talk</div>
+	 *              <div lang="en">Turn of talk</div>
 	 * @param agent
-	 *            <div lang="ja">話したエージェント</div>
+	 *              <div lang="ja">話したエージェント</div>
 	 *
-	 *            <div lang="en">Agent</div>
+	 *              <div lang="en">Agent</div>
 	 * @param text
-	 *            <div lang="ja">発話内容テキスト</div>
+	 *              <div lang="ja">発話内容テキスト</div>
 	 *
-	 *            <div lang="en">Uttered text of talk</div>
+	 *              <div lang="en">Uttered text of talk</div>
 	 */
 	public Talk(int idx, int day, int turn, Agent agent, String text) {
 		super();
@@ -93,7 +110,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">発言のインデックス番号</div>
+	 *         <div lang="ja">発言のインデックス番号</div>
 	 *
 	 *         <div lang="en">Index number of sentence</div>
 	 */
@@ -108,7 +125,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">話した日</div>
+	 *         <div lang="ja">話した日</div>
 	 *
 	 *         <div lang="en">Tald day</div>
 	 */
@@ -123,7 +140,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">話した時間</div>
+	 *         <div lang="ja">話した時間</div>
 	 *
 	 *         <div lang="en">Tald time</div>
 	 */
@@ -138,7 +155,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">話したエージェント</div>
+	 *         <div lang="ja">話したエージェント</div>
 	 *
 	 *         <div lang="en">Agent</div>
 	 */
@@ -157,7 +174,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">発話内容テキスト</div>
+	 *         <div lang="ja">発話内容テキスト</div>
 	 *
 	 *         <div lang="en">Uttered text of talk</div>
 	 */
@@ -180,7 +197,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">発言がSKIPならtrue、そうでない場合はfalse</div>
+	 *         <div lang="ja">発言がSKIPならtrue、そうでない場合はfalse</div>
 	 *
 	 *         <div lang="en">True if utterance is "SKIP".</div>
 	 */
@@ -203,7 +220,7 @@ public class Talk {
 	 *
 	 * @return
 	 *
-	 * 		<div lang="ja">
+	 *         <div lang="ja">
 	 *
 	 *         発言がOVERならtrue、そうでない場合はfalse
 	 *
